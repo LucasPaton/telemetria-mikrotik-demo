@@ -1,0 +1,5 @@
+[
+  {"name": "loja-centro", "base_url": "https://192.0.2.10", "wan": "lte1"},
+  {"name": "loja-norte", "base_url": "https://192.0.2.11", "wan": "lte1"},
+  {"name": "deposito", "base_url": "https://203.0.113.20", "wan": "ether1"}
+]

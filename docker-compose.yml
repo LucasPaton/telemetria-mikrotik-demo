@@ -1,0 +1,53 @@
+x-app: &app
+  build: .
+  image: telemetria-mikrotik:dev
+  restart: unless-stopped
+  environment:
+    DATABASE_URL: postgresql+psycopg://telemetria:telemetria@db:5432/telemetria
+    SIMULATOR_URL: http://simulator:8081
+    SIM_ROUTERS: "10"
+    ROUTEROS_USER: admin
+    ROUTEROS_PASSWORD: demo
+    POLL_INTERVAL: "5"
+    POLL_TIMEOUT: "3"
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: telemetria
+      POSTGRES_PASSWORD: telemetria
+      POSTGRES_DB: telemetria
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U telemetria"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  simulator:
+    <<: *app
+    command: ["uvicorn", "telemetria.simulator:app", "--host", "0.0.0.0", "--port", "8081"]
+    ports:
+      - "8081:8081"
+
+  collector:
+    <<: *app
+    command: ["python", "-m", "telemetria.collector"]
+    depends_on:
+      db:
+        condition: service_healthy
+      simulator:
+        condition: service_started
+
+  api:
+    <<: *app
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
