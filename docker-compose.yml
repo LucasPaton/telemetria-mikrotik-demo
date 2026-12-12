@@ -3,7 +3,7 @@ x-app: &app
   image: telemetria-mikrotik:dev
   restart: unless-stopped
   environment:
-    DATABASE_URL: postgresql+psycopg://telemetria:telemetria@db:5432/telemetria
+    DATABASE_URL: postgresql+psycopg://telemetria@db:5432/telemetria
     SIMULATOR_URL: http://simulator:8081
     SIM_ROUTERS: "10"
     ROUTEROS_USER: admin
@@ -16,7 +16,8 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: telemetria
-      POSTGRES_PASSWORD: telemetria
+      # Banco só na rede interna do compose (sem porta publicada): demo local sem senha.
+      POSTGRES_HOST_AUTH_METHOD: trust
       POSTGRES_DB: telemetria
     volumes:
       - pgdata:/var/lib/postgresql/data
