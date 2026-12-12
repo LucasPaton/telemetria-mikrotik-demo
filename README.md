@@ -1,4 +1,10 @@
-# telemetria-mikrotik
+# Telemetria de frota MikroTik
+
+[![CI](https://github.com/LucasPaton/telemetria-mikrotik-demo/actions/workflows/ci.yml/badge.svg)](https://github.com/LucasPaton/telemetria-mikrotik-demo/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-SSE-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
+![RouterOS](https://img.shields.io/badge/RouterOS-v7%20REST-293239)
 
 Demo aberta de um sistema de telemetria para frotas de roteadores **MikroTik RouterOS**:
 um coletor assíncrono consulta dezenas de roteadores em paralelo, grava as amostras no
@@ -9,6 +15,10 @@ do mundo real (roteador fora do ar, link instável, reinício, contador de 32 bi
 Todos os nomes, IPs e dados são fictícios (faixas de documentação RFC 5737).
 
 ![Painel](docs/painel.jpg)
+
+## Sobre
+
+Versão aberta, escrita do zero, de um problema que resolvo no trabalho: monitorar uma frota de roteadores MikroTik com links LTE instáveis sem travar o coletor quando parte da frota cai. Aqui o foco é a engenharia do coletor (concorrência, tempo limite, backoff, watchdog, escrita em lote) e um painel que atualiza sozinho.
 
 ## Arquitetura
 
@@ -84,7 +94,17 @@ ruff check . && ruff format --check .
 Para hardware real, habilite o serviço `www-ssl` no RouterOS v7, crie um usuário só-leitura
 e aponte `ROUTERS_FILE` para a lista de equipamentos.
 
-## Decisões de projeto
+## Stack
+
+| Camada | Tecnologia |
+|---|---|
+| Coletor | Python 3.12, asyncio, httpx |
+| Banco | SQLAlchemy Core: PostgreSQL 16 (compose) ou SQLite (dev e testes) |
+| API e painel | FastAPI, Server-Sent Events, HTML e JS sem build |
+| Simulador | FastAPI imitando a API REST do RouterOS v7 |
+| Entrega | Docker Compose e GitHub Actions (ruff, pytest, build da imagem) |
+
+## Decisões técnicas
 
 - **Uma task asyncio por roteador** em vez de um laço sequencial: um roteador lento ou fora do
   ar não atrasa os outros. Cada coleta tem `asyncio.timeout`, então nada fica pendurado para sempre.
@@ -112,3 +132,7 @@ e aponte `ROUTERS_FILE` para a lista de equipamentos.
   do PostgreSQL ou um cache em memória seria melhor.
 - Sem retenção/agregação de dados antigos (TimescaleDB ou um job de limpeza resolveriam).
 - Painel sem autenticação: é uma demo local.
+
+## Autor
+
+Lucas Paton · [LinkedIn](https://www.linkedin.com/in/lucas-paton-120620268) · [GitHub](https://github.com/LucasPaton)
