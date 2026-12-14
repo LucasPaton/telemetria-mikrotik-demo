@@ -191,7 +191,7 @@ async def main() -> None:
     queue: asyncio.Queue = asyncio.Queue(maxsize=10_000)
 
     async def sink(sample: dict) -> None:
-        # ponytail: descarta amostra com fila cheia (banco fora por muito tempo);
+        # nota: descarta amostra com fila cheia (banco fora por muito tempo);
         # buffer em disco se perder amostras virar problema.
         try:
             queue.put_nowait(sample)
