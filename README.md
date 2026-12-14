@@ -165,6 +165,7 @@ def counter_delta(prev: int, cur: int) -> int:
     modulus = 2**32 if prev < 2**32 else 2**64
     return cur + modulus - prev
 
+
 # em poll_once: uptime menor que o anterior = reiniciou, não calcula taxa
 if st.prev and reading.uptime_s >= st.prev.uptime_s and now > st.prev_mono:
     dt = now - st.prev_mono
