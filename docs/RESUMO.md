@@ -16,7 +16,7 @@ sem push, tudo local nesta branch.
 | 16 testes pytest (unitários + ponta a ponta sem rede) | `tests/` | passando |
 | Dockerfile único + `docker-compose.yml` (db, simulator, collector, api) | raiz | **não executado** (sem Docker nesta máquina) |
 | CI GitHub Actions (ruff, pytest, `docker compose config`, `docker build`) | `.github/workflows/ci.yml` | escrito, nunca rodou |
-| README PT-BR com diagrama mermaid, como rodar, decisões | `README.md` | pronto, com print real do painel em `docs/painel.jpg` |
+| README PT-BR com diagrama mermaid, como rodar, decisões | `README.md` | pronto, com print real do painel em `docs/painel.png` |
 
 ## Decisões (resumo; detalhes no README)
 
@@ -59,7 +59,7 @@ python -m telemetria.collector
 - `GET /api/routers` -> 10 roteadores; `rtr-09` (perfil *down*) `offline` com `TimeoutError`,
   os demais `online` com vazão, RSRP, CPU e uptime; `rtr-03` (*flaky*) oscila como esperado.
 - `GET /api/stream` -> eventos `data: [...]` a cada 2 s.
-- Painel aberto no navegador: atualiza ao vivo, com sparklines (print em `docs/painel.jpg`).
+- Painel aberto no navegador: atualiza ao vivo, com sparklines (print em `docs/painel.png`).
 - Volta do contador ao vivo: o `rx-byte` do `rtr-07` (*wrap32*) passou de 2³² e voltou a
   ~46 MB; as taxas calculadas ficaram entre 6,7 e 18,9 Mbps em 27 amostras, sem pico falso.
 

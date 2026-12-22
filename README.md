@@ -1,26 +1,24 @@
-# Telemetria de frota MikroTik
+<p align="center"><img src="docs/banner.svg" width="100%" alt="Telemetria MikroTik: coletor assíncrono e painel ao vivo para roteadores RouterOS"></p>
 
-[![CI](https://github.com/LucasPaton/telemetria-mikrotik-demo/actions/workflows/ci.yml/badge.svg)](https://github.com/LucasPaton/telemetria-mikrotik-demo/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-SSE-009688?logo=fastapi&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
-![RouterOS](https://img.shields.io/badge/RouterOS-v7%20REST-293239)
+<p align="center">
+  <a href="https://github.com/LucasPaton/telemetria-mikrotik-demo/actions/workflows/ci.yml"><img src="https://github.com/LucasPaton/telemetria-mikrotik-demo/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Python_3.12-0F1419?style=flat-square&logo=python&logoColor=58A6FF" alt="Python 3.12">
+  <img src="https://img.shields.io/badge/FastAPI_·_SSE-0F1419?style=flat-square&logo=fastapi&logoColor=58A6FF" alt="FastAPI e SSE">
+  <img src="https://img.shields.io/badge/PostgreSQL_16-0F1419?style=flat-square&logo=postgresql&logoColor=58A6FF" alt="PostgreSQL 16">
+  <img src="https://img.shields.io/badge/RouterOS_v7_REST-0F1419?style=flat-square&logo=mikrotik&logoColor=58A6FF" alt="RouterOS v7 REST">
+</p>
 
-Demo aberta de um sistema de telemetria para frotas de roteadores **MikroTik RouterOS**:
-um coletor assíncrono consulta dezenas de roteadores em paralelo, grava as amostras no
-PostgreSQL e um painel web mostra status, vazão e sinal LTE em tempo real.
+**Monitorar uma frota de roteadores com links LTE instáveis sem que a queda de um trave a coleta dos outros.**
+Um coletor assíncrono consulta os roteadores em paralelo, grava as amostras no PostgreSQL e um painel web mostra status, vazão e sinal LTE em tempo real.
+Roda sem hardware (`docker compose up --build`): um simulador imita a API REST do RouterOS v7, com falhas reais de campo.
 
-Roda sem hardware: um **simulador** imita a API REST do RouterOS v7 e reproduz os problemas
-do mundo real (roteador fora do ar, link instável, reinício, contador de 32 bits dando a volta).
-Todos os nomes, IPs e dados são fictícios (faixas de documentação RFC 5737).
+**[Arquitetura](#arquitetura) · [Como rodar](#como-rodar) · [Detalhes técnicos](docs/detalhes-tecnicos.md)**
 
-![Painel](docs/painel.jpg)
+![Painel ao vivo com 10 roteadores simulados: totais da frota, vazão, sparkline, sinal LTE e uptime](docs/painel.png)
 
-## Sobre
+## Visão geral
 
-Versão aberta, escrita do zero, de um problema que resolvo no trabalho: monitorar uma frota de roteadores MikroTik com links LTE instáveis sem travar o coletor quando parte da frota cai. Aqui o foco é a engenharia do coletor (concorrência, tempo limite, backoff, watchdog, escrita em lote) e um painel que atualiza sozinho.
-
-## Funcionalidades
+Versão aberta, escrita do zero e com dados fictícios, de um tipo de problema comum em redes: acompanhar muitos roteadores MikroTik com links LTE que caem e voltam. Aqui o foco é a engenharia do coletor (concorrência, tempo limite, backoff, watchdog, escrita em lote) e um painel que atualiza sozinho. Todos os nomes, IPs e dados são fictícios (faixas de documentação RFC 5737).
 
 - Coleta de CPU, uptime, bytes da interface WAN e sinal LTE (RSRP e SINR) pela API REST do RouterOS v7.
 - Vazão (bit/s) calculada a partir dos contadores, tratando volta de contador de 32 e 64 bits e reinício do equipamento.
@@ -28,6 +26,14 @@ Versão aberta, escrita do zero, de um problema que resolvo no trabalho: monitor
 - Painel que atualiza sozinho por SSE, com totais da frota e uma linha por roteador.
 - API REST com a última amostra de cada roteador e o histórico de um roteador.
 - Simulador com 10 roteadores e 5 perfis: `ok`, `flaky`, `down`, `reboots` e `wrap32`.
+
+## O que o projeto demonstra
+
+- **Concorrência com asyncio**: uma task por roteador, tempo limite por coleta, backoff exponencial com jitter e watchdog que reinicia task travada.
+- **Contadores de rede tratados direito**: vazão calculada com volta de contador de 32/64 bits e reinício do equipamento.
+- **Escrita em lote** com fila limitada e um escritor único, sem derrubar a coleta quando o banco cai.
+- **Tempo real sem biblioteca**: Server-Sent Events do FastAPI para um painel em HTML e JS puro.
+- **Testável sem rede**: coleta e relógio injetados; teste ponta a ponta com o simulador via `httpx.ASGITransport`.
 
 ## Arquitetura
 
@@ -59,137 +65,7 @@ flowchart LR
 
 No compose, os serviços Python (`simulator`, `collector`, `api`) usam a mesma imagem; só o comando muda. O coletor e a API esperam o `pg_isready` do PostgreSQL passar (`depends_on: condition: service_healthy`).
 
-## Fluxo de coleta
-
-```mermaid
-sequenceDiagram
-    participant Task as task do roteador
-    participant RTR as RouterOS REST
-    participant Fila as asyncio.Queue
-    participant Esc as escritor
-    participant PG as PostgreSQL
-    participant API as FastAPI
-    participant UI as painel
-    loop a cada POLL_INTERVAL ou backoff
-        Task->>RTR: GET /rest/system/resource
-        Task->>RTR: GET /rest/interface?name=lte1
-        Task->>RTR: POST /rest/interface/lte/monitor once
-        alt resposta dentro do timeout
-            RTR-->>Task: uptime, cpu-load, rx-byte, tx-byte, rsrp, sinr
-            Task->>Task: delta dos contadores dividido pelo tempo monotonico
-            Task->>Fila: amostra online
-        else timeout ou erro
-            Task->>Fila: amostra offline a partir da 2a falha
-            Task->>Task: espera backoff com jitter
-        end
-    end
-    Esc->>Fila: junta ate 500 amostras
-    Esc->>PG: INSERT em lote numa transacao
-    loop a cada SSE_INTERVAL
-        API->>PG: ultima amostra de cada roteador
-        API-->>UI: evento data com a frota em JSON
-    end
-```
-
-As três chamadas ao roteador ficam dentro de um único `asyncio.timeout(POLL_TIMEOUT)`: se qualquer uma travar, a coleta inteira conta como falha.
-
-## Banco de dados (PostgreSQL)
-
-Uma tabela de séries temporais, definida em SQLAlchemy Core (`telemetria/db.py`) e criada com `metadata.create_all` na subida do coletor e da API. No PostgreSQL ela vira:
-
-```sql
-CREATE TABLE samples (
-    id       BIGSERIAL NOT NULL PRIMARY KEY,
-    router   VARCHAR(64) NOT NULL,
-    ts       FLOAT NOT NULL,          -- epoch em segundos (double precision)
-    online   BOOLEAN NOT NULL,
-    cpu      INTEGER,
-    uptime_s INTEGER,
-    rx_bps   FLOAT,
-    tx_bps   FLOAT,
-    rsrp     FLOAT,
-    sinr     FLOAT,
-    error    VARCHAR(200)
-);
-CREATE INDEX ix_samples_router_id ON samples (router, id);
-```
-
-```mermaid
-erDiagram
-    SAMPLES {
-        bigserial id PK
-        varchar router "indice router, id"
-        float ts "epoch em segundos"
-        boolean online
-        int cpu
-        int uptime_s
-        float rx_bps
-        float tx_bps
-        float rsrp
-        float sinr
-        varchar error
-    }
-```
-
-- **Uma linha por coleta**, inclusive as que falharam (`online = false`, métricas nulas, `error` com a exceção truncada em 200 caracteres). Assim o histórico mostra os buracos.
-- **`id` como ordem de chegada**: `BIGSERIAL` cresce na ordem de gravação e serve para achar a amostra mais recente sem comparar `ts`. No SQLite, o mesmo tipo vira `INTEGER` (`with_variant`), que é o que o SQLite exige para autoincremento.
-- **Índice composto `(router, id)`**: atende as duas consultas da API, que sempre filtram ou agrupam por roteador e ordenam por `id`.
-- **Inserção em lote**: `db.insert` normaliza todas as linhas para as mesmas chaves (amostra offline tem menos campos) e manda um `executemany` dentro de `engine.begin()`, ou seja, uma transação por lote.
-- **`pool_pre_ping=True`** no engine: conexão morta no pool (banco reiniciado) é descartada antes de ser usada.
-
-Consultas que alimentam o painel e a API (SQL gerado para PostgreSQL):
-
-```sql
--- /api/routers e /api/stream: última amostra de cada roteador
-SELECT * FROM samples
-WHERE id IN (SELECT max(id) FROM samples GROUP BY router)
-ORDER BY router;
-
--- /api/routers/{name}/history?minutes=15
-SELECT * FROM samples
-WHERE router = %(router)s AND ts >= %(since)s
-ORDER BY id;
-```
-
-Os parâmetros vão como bind (`%(router)s`), nunca concatenados. O status (`online`, `offline`, `stale`) não é guardado: a API calcula na leitura comparando `ts` com o relógio.
-
-## Detalhes de implementação
-
-- **Backoff com jitter** numa linha: `min(cap, base * 2 ** (failures - 1)) * (0.5 + rand() / 2)`, ou seja, 1 s, 2 s, 4 s... até 30 s, multiplicado por 0,5 a 1. A função de aleatoriedade é parâmetro, então o teste fixa o valor.
-- **Vazão a partir de contadores**, com volta e reinício tratados:
-
-```python
-def counter_delta(prev: int, cur: int) -> int:
-    if cur >= prev:
-        return cur - prev
-    modulus = 2**32 if prev < 2**32 else 2**64
-    return cur + modulus - prev
-
-
-# em poll_once: uptime menor que o anterior = reiniciou, não calcula taxa
-if st.prev and reading.uptime_s >= st.prev.uptime_s and now > st.prev_mono:
-    dt = now - st.prev_mono
-    rx_bps = counter_delta(st.prev.rx_bytes, reading.rx_bytes) * 8 / dt
-```
-
-  O intervalo usa `time.monotonic` (não sofre com ajuste de relógio); o `ts` gravado usa `time.time`.
-- **Watchdog**: cada task grava `last_beat` antes e depois de cada coleta. A cada 5 s, `check()` cancela e recria a task que morreu por exceção ou ficou calada por mais de `2 * (timeout + max(interval, backoff_cap))`, o maior intervalo legítimo com folga.
-- **Escritor único**: só ele fala com o banco, via `asyncio.to_thread(db.insert, ...)` para não bloquear o event loop. Se o `INSERT` falhar, segura o mesmo lote e tenta de novo a cada 2 s. A fila tem `maxsize=10_000`; cheia, a amostra nova é descartada com aviso no log.
-- **Parsing do RouterOS**: o REST devolve tudo como string. Uptime no formato `1w2d3h4m5s` vira segundos por regex, e sinais como `-95dBm` viram número com `-?\d+(?:\.\d+)?`.
-- **Injeção da coleta**: o `Collector` recebe a função `fetch` e o `sink` por parâmetro. Os testes passam coletas falsas e um relógio controlado, sem rede nem banco.
-- **SSE**: `StreamingResponse` com `text/event-stream`, `Cache-Control: no-cache` e `X-Accel-Buffering: no` (para proxy não segurar o fluxo). A consulta ao banco roda em thread e o laço para quando o navegador desconecta.
-
-## Segurança
-
-- **TLS verificado por padrão** no cliente do RouterOS (`ROUTEROS_VERIFY_TLS=1`); desligar é opção explícita para certificado autoassinado.
-- **Credenciais por variável de ambiente** (`ROUTEROS_USER`, `ROUTEROS_PASSWORD`, `DATABASE_URL`); `routers.example.json` não tem senha.
-- O coletor só faz leitura (o `POST` em `lte/monitor` com `once` é uma consulta), então um **usuário só-leitura** no RouterOS basta.
-- O simulador compara usuário e senha com `secrets.compare_digest` (tempo constante) e responde 401 como o RouterOS.
-- A imagem roda como usuário sem privilégio (`USER app`).
-- No compose, o PostgreSQL usa `trust` **sem porta publicada**: só os containers da rede interna alcançam o banco. É aceitável para demo local, não para produção.
-- O painel e a API **não têm autenticação** (ver Limitações).
-
-## Stack
+### Stack
 
 | Camada | Tecnologia |
 |---|---|
@@ -198,6 +74,8 @@ if st.prev and reading.uptime_s >= st.prev.uptime_s and now > st.prev_mono:
 | API e painel | FastAPI, Server-Sent Events, HTML e JS sem build |
 | Simulador | FastAPI imitando a API REST do RouterOS v7 |
 | Entrega | Docker Compose e GitHub Actions (ruff, pytest, build da imagem) |
+
+Fluxo de coleta, modelo do banco, consultas, detalhes de implementação e segurança: [docs/detalhes-tecnicos.md](docs/detalhes-tecnicos.md).
 
 ## Como rodar
 
@@ -242,7 +120,7 @@ Para hardware real, habilite o serviço `www-ssl` no RouterOS v7, crie um usuár
 e aponte `ROUTERS_FILE` para a lista de equipamentos. Cada item aceita `wan` (padrão `lte1`);
 o sinal LTE só é lido quando a interface começa com `lte`.
 
-## Testes
+## Testes e CI
 
 ```bash
 pytest -q                                   # 16 testes
@@ -252,21 +130,6 @@ ruff check . && ruff format --check .
 - **Unitários** (`tests/test_collector.py`): delta de contador normal e com volta de 32 e 64 bits, taxa entre duas leituras, reinício sem taxa falsa, crescimento e teto do backoff, faixa do jitter, offline só depois do limite de falhas, reset das falhas após sucesso, coleta concorrente e watchdog reiniciando task travada e task morta.
 - **Integração** (`tests/test_integration.py`): parsing de uptime e números, 401 com senha errada, e um ponta a ponta em que o coletor fala com o simulador via `httpx.ASGITransport` (sem rede), grava num SQLite temporário e a API devolve `rtr-01` online com vazão e RSRP, e `rtr-09` (perfil `down`) offline.
 - O CI roda ruff, pytest, `docker compose config` e `docker build`. Os testes usam SQLite; o caminho do PostgreSQL é exercido pelo compose.
-
-## Estrutura do projeto
-
-```
-telemetria/
-├── routeros.py         # cliente REST do RouterOS v7 e parsing
-├── collector.py        # tasks, backoff, watchdog, fila e escritor em lote
-├── db.py               # tabela samples, índice e consultas (SQLAlchemy Core)
-├── api.py              # FastAPI: /api/routers, /history, /api/stream, /healthz
-├── simulator.py        # RouterOS falso com perfis de falha
-└── static/index.html   # painel (HTML + JS, EventSource)
-tests/                  # unitários e ponta a ponta
-docker-compose.yml      # db, simulator, collector, api
-Dockerfile              # imagem única para os três serviços Python
-```
 
 ## Decisões técnicas
 
@@ -289,7 +152,7 @@ Dockerfile              # imagem única para os três serviços Python
 - **SQLAlchemy Core** (sem ORM) para o mesmo código rodar em PostgreSQL e SQLite. Custo: fica
   de fora o que é específico do PostgreSQL (`DISTINCT ON`, `timestamptz`, particionamento).
 
-## Limitações conhecidas
+## Limitações e próximos passos
 
 - **"Última amostra" fica mais cara com o tempo**: `max(id) ... GROUP BY router` percorre a
   tabela (ou o índice inteiro) a cada evento SSE. Com muitos dados, uma tabela `latest` atualizada

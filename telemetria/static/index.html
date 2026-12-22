@@ -5,36 +5,57 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Telemetria da frota</title>
 <style>
-  :root { --bg:#0f1419; --card:#182029; --line:#26313d; --text:#e6edf3; --muted:#8b98a5;
+  :root { --bg:#0f1419; --card:#161d25; --line:#26313d; --text:#e6edf3; --muted:#8b98a5;
           --ok:#3fb950; --bad:#f85149; --warn:#d29922; --rx:#58a6ff; }
   * { box-sizing: border-box; }
-  body { margin:0; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); }
-  header { display:flex; align-items:baseline; gap:1rem; padding:1rem 1.5rem; border-bottom:1px solid var(--line); }
-  h1 { font-size:1.1rem; margin:0; }
-  #conn { color:var(--muted); font-size:.85rem; }
-  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:1rem; padding:1rem 1.5rem; }
-  .tile { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:.8rem 1rem; }
-  .tile b { display:block; font-size:1.6rem; font-variant-numeric:tabular-nums; }
-  .tile span { color:var(--muted); font-size:.8rem; }
-  table { width:calc(100% - 3rem); margin:0 1.5rem 2rem; border-collapse:collapse; }
-  th, td { text-align:left; padding:.55rem .6rem; border-bottom:1px solid var(--line); }
-  th { color:var(--muted); font-weight:500; font-size:.8rem; }
+  body { margin:0; font:14px/1.6 -apple-system, "Segoe UI", Inter, Roboto, Arial, sans-serif;
+         background:var(--bg); color:var(--text); }
+  .wrap { max-width:1280px; margin:0 auto; padding:0 24px; }
+  header { border-bottom:1px solid var(--line); }
+  header .wrap { display:flex; align-items:center; justify-content:space-between; gap:16px; padding-top:16px; padding-bottom:16px; }
+  .marca { display:flex; align-items:center; gap:8px; }
+  .marca svg { color:var(--rx); }
+  h1 { font-size:16px; font-weight:600; line-height:1.15; margin:0; }
+  #conn { color:var(--muted); font-size:12px; display:flex; align-items:center; gap:8px;
+          border:1px solid var(--line); border-radius:999px; padding:4px 16px; }
+  #conn::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--muted); }
+  #conn.vivo::before { background:var(--ok); box-shadow:0 0 0 4px rgba(63,185,80,.15); }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:16px; padding:24px 0; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px 24px; }
+  .tile span { display:block; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:1px; }
+  .tile b { display:block; margin-top:4px; font-size:32px; font-weight:700; line-height:1.15; font-variant-numeric:tabular-nums; }
+  .tile.ok b { color:var(--ok); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; overflow-x:auto; margin-bottom:32px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 16px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  tbody tr:last-child td { border-bottom:0; }
+  th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:1px; }
   td.num { font-variant-numeric:tabular-nums; text-align:right; }
   th.num { text-align:right; }
-  .dot { display:inline-block; width:.6rem; height:.6rem; border-radius:50%; margin-right:.4rem; }
+  td:first-child { font-weight:600; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px; }
   .online .dot { background:var(--ok); } .offline .dot { background:var(--bad); } .stale .dot { background:var(--warn); }
+  .offline td, .stale td { color:var(--muted); }
   svg { display:block; }
-  .err { color:var(--muted); font-size:.8rem; max-width:22rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .err { color:var(--muted); font-size:12px; max-width:22rem; overflow:hidden; text-overflow:ellipsis; }
 </style>
 </head>
 <body>
-<header><h1>Telemetria da frota MikroTik</h1><span id="conn">conectando…</span></header>
+<header><div class="wrap">
+  <div class="marca">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 14v8M8 22h8"/><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg>
+    <h1>Telemetria da frota MikroTik</h1>
+  </div>
+  <span id="conn">conectando…</span>
+</div></header>
+<main class="wrap">
 <section class="tiles">
-  <div class="tile"><b id="t-online">–</b><span>online</span></div>
-  <div class="tile"><b id="t-offline">–</b><span>offline / sem dados</span></div>
-  <div class="tile"><b id="t-rx">–</b><span>download total</span></div>
-  <div class="tile"><b id="t-tx">–</b><span>upload total</span></div>
+  <div class="tile ok"><span>Online</span><b id="t-online">–</b></div>
+  <div class="tile"><span>Offline / sem dados</span><b id="t-offline">–</b></div>
+  <div class="tile"><span>Download total</span><b id="t-rx">–</b></div>
+  <div class="tile"><span>Upload total</span><b id="t-tx">–</b></div>
 </section>
+<div class="card">
 <table>
   <thead><tr>
     <th>Roteador</th><th>Status</th><th class="num">Download</th><th class="num">Upload</th>
@@ -43,6 +64,8 @@
   </tr></thead>
   <tbody id="rows"></tbody>
 </table>
+</div>
+</main>
 <script>
 const LABEL = { online: "online", offline: "offline", stale: "sem dados" };
 const hist = {};  // roteador -> últimas taxas de download (para a sparkline)
@@ -52,7 +75,7 @@ function bps(v) {
   if (v == null) return "–";
   const u = ["bps", "kbps", "Mbps", "Gbps"]; let i = 0;
   while (v >= 1000 && i < u.length - 1) { v /= 1000; i++; }
-  return v.toFixed(i ? 1 : 0) + " " + u[i];
+  return v.toLocaleString("pt-BR", { maximumFractionDigits: i ? 1 : 0, minimumFractionDigits: i ? 1 : 0 }) + " " + u[i];
 }
 function uptime(s) {
   if (s == null) return "–";
@@ -80,8 +103,8 @@ function render(fleet) {
     tr.append(
       cell(r.router), st,
       cell(ok ? bps(r.rx_bps) : "–", "num"), cell(ok ? bps(r.tx_bps) : "–", "num"), sp,
-      cell(ok && r.rsrp != null ? `${r.rsrp} dBm` : "–", "num"),
-      cell(ok && r.sinr != null ? `${r.sinr} dB` : "–", "num"),
+      cell(ok && r.rsrp != null ? `${r.rsrp.toLocaleString("pt-BR")} dBm` : "–", "num"),
+      cell(ok && r.sinr != null ? `${r.sinr.toLocaleString("pt-BR")} dB` : "–", "num"),
       cell(ok && r.cpu != null ? `${r.cpu}%` : "–", "num"),
       cell(ok ? uptime(r.uptime_s) : "–", "num"),
       cell(ok ? "" : (r.error || ""), "err"),
@@ -96,8 +119,8 @@ function render(fleet) {
 
 const conn = document.getElementById("conn");
 const es = new EventSource("/api/stream");
-es.onmessage = e => { render(JSON.parse(e.data)); conn.textContent = "ao vivo · " + new Date().toLocaleTimeString(); };
-es.onerror = () => { conn.textContent = "reconectando…"; };
+es.onmessage = e => { render(JSON.parse(e.data)); conn.className = "vivo"; conn.textContent = "ao vivo · " + new Date().toLocaleTimeString("pt-BR"); };
+es.onerror = () => { conn.className = ""; conn.textContent = "reconectando…"; };
 </script>
 </body>
 </html>
